@@ -250,7 +250,7 @@ function App() {
             <span className="brand-tag"><b>USA</b> · Kara 2028</span>
           </a>
           <nav className="tabs">
-            {[['yfirlit', 'Yfirlit'], ['skolar', 'Skólar'], ['ferli', 'Ferli'], ['verkefni', 'Verkefni'], ['leidarvisir', 'Leiðarvísir']].map(([id, label]) => (
+            {[['yfirlit', 'Yfirlit'], ['skolar', 'Skólar'], ['kort', 'Kort'], ['ferli', 'Ferli'], ['verkefni', 'Verkefni'], ['leidarvisir', 'Leiðarvísir']].map(([id, label]) => (
               <a key={id} href={'#/' + id} className={'tab' + (route.page === id ? ' on' : '')}>
                 {label}{counts[id] !== undefined && <span className="count">{counts[id]}</span>}
               </a>
@@ -267,6 +267,7 @@ function App() {
       <main className="page">
         {route.page === 'yfirlit' && <Overview ctx={ctx} />}
         {route.page === 'skolar' && <Schools ctx={ctx} />}
+        {route.page === 'kort' && <MapView ctx={ctx} />}
         {route.page === 'ferli' && <Board ctx={ctx} />}
         {route.page === 'verkefni' && <Todos ctx={ctx} />}
         {route.page === 'leidarvisir' && <Guide ctx={ctx} />}
@@ -969,6 +970,118 @@ function Todos({ ctx }) {
           {showDone && <section className="card mt8"><div className="card-b">{done.map(([id, v]) => <TodoRow key={id} id={id} v={v} ctx={ctx} />)}</div></section>}
         </div>
       )}
+    </div>
+  );
+}
+
+/* ── Kort ─────────────────────────────────────────────── */
+const TIER_COLOR = { A: '#111827', B: '#E8590C', C: '#5B7083', D2: '#9AA5B1', NAIA: '#B8B0A2' };
+const xmlEsc = (v) => String(v ?? '').replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch]));
+
+function exportKml(schools, track) {
+  const folders = ['A', 'B', 'C', 'D2', 'NAIA'].map((t) => {
+    const pm = schools.filter((s) => s.tier === t && s.lat != null).map((s) => {
+      const tr = track(s.id);
+      const lines = [TIER_INFO[s.tier] + (s.rank ? ' · ' + (s.tier === 'D2' ? 'D2-sæti ' : 'RPI ') + s.rank : ''), s.state + ' · ' + s.conf,
+        tr.status ? 'Staða: ' + STATUS[tr.status].label : '', s.isl ? 'Íslendingar: ' + islText(s) : '', s.url || ''].filter(Boolean);
+      return `<Placemark><name>${xmlEsc(s.name)}</name><description>${xmlEsc(lines.join('\n'))}</description><Point><coordinates>${s.lng},${s.lat},0</coordinates></Point></Placemark>`;
+    }).join('');
+    return pm ? `<Folder><name>${xmlEsc(t + ' · ' + TIER_INFO[t])}</name>${pm}</Folder>` : '';
+  }).join('');
+  const kml = `<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>Kara 2028 · skólar</name>${folders}</Document></kml>`;
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([kml], { type: 'application/vnd.google-earth.kml+xml' }));
+  a.download = `kara-skolar-kort-${todayISO()}.kml`;
+  a.click();
+}
+
+function MapView({ ctx }) {
+  const { bundle, track, route } = ctx;
+  const el = useRef(null);
+  const mapRef = useRef(null);
+  const layerRef = useRef(null);
+  const [mode, setMode] = useState('tier');
+  const [tiers, setTiers] = useState([]);
+  const [islOnly, setIslOnly] = useState(false);
+  const [favOnly, setFavOnly] = useState(false);
+  const [help, setHelp] = useState(false);
+
+  const shown = useMemo(() => bundle.schools.filter((s) => {
+    if (s.lat == null) return false;
+    const tr = track(s.id);
+    if (tiers.length && !tiers.includes(s.tier)) return false;
+    if (islOnly && !s.isl) return false;
+    if (favOnly && !tr.fav) return false;
+    return true;
+  }), [bundle, tiers, islOnly, favOnly, ctx.state.schools]);
+
+  useEffect(() => {
+    if (!window.L || mapRef.current) return;
+    const m = L.map(el.current, { zoomControl: true, scrollWheelZoom: true, worldCopyJump: false }).setView([38.6, -95.5], window.innerWidth < 760 ? 3 : 4);
+    L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 18,
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>',
+    }).addTo(m);
+    mapRef.current = m;
+    layerRef.current = L.layerGroup().addTo(m);
+    return () => { m.remove(); mapRef.current = null; };
+  }, []);
+
+  useEffect(() => {
+    const layer = layerRef.current;
+    if (!layer) return;
+    layer.clearLayers();
+    const sorted = [...shown].sort((a, b) => tierRank(b) - tierRank(a));
+    for (const s of sorted) {
+      const tr = track(s.id);
+      const col = mode === 'tier' ? TIER_COLOR[s.tier] : (tr.status ? STATUS[tr.status].c : '#C9C3B8');
+      const mk = L.circleMarker([s.lat, s.lng], {
+        radius: tr.fav ? 9 : 6.5, color: s.isl ? '#02529C' : '#fff', weight: s.isl ? 3 : 1.5,
+        fillColor: col, fillOpacity: .92,
+      });
+      const sub = [s.tier + (s.rank ? ' · ' + s.rank : ''), s.state, tr.status ? STATUS[tr.status].label : null].filter(Boolean).join(' · ');
+      mk.bindTooltip(`<b>${xmlEsc(s.name)}</b>${tr.fav ? ' ♥' : ''}<br><span>${xmlEsc(sub)}</span>${s.isl ? `<br><span class="tt-isl">IS · ${xmlEsc(islText(s))}</span>` : ''}`, { direction: 'top', offset: [0, -6], className: 'map-tt' });
+      mk.on('click', () => go(openHref(route, s.id)));
+      mk.addTo(layer);
+    }
+  }, [shown, mode, ctx.state.schools]);
+
+  const toggle = (v) => setTiers(tiers.includes(v) ? tiers.filter((x) => x !== v) : [...tiers, v]);
+  const missing = bundle.schools.filter((s) => s.lat == null).length;
+
+  return (
+    <div className="mapview">
+      <div className="map-bar">
+        <div className="flex" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <div className="seg">
+            <button className={mode === 'tier' ? 'on' : ''} onClick={() => setMode('tier')}>Litur: flokkur</button>
+            <button className={mode === 'status' ? 'on' : ''} onClick={() => setMode('status')}>Litur: staða</button>
+          </div>
+          {['A', 'B', 'C', 'D2', 'NAIA'].map((t) => <button key={t} className={'chip' + (tiers.includes(t) ? ' on' : '')} onClick={() => toggle(t)} title={TIER_INFO[t]}>{t}</button>)}
+          <label className="toggle"><input type="checkbox" checked={islOnly} onChange={(e) => setIslOnly(e.target.checked)} />Íslendingar</label>
+          <label className="toggle"><input type="checkbox" checked={favOnly} onChange={(e) => setFavOnly(e.target.checked)} />Stuttlisti</label>
+        </div>
+        <div className="flex">
+          <span className="muted" style={{ fontSize: 13 }}>{shown.length} {plural(shown.length, 'skóli', 'skólar')}</span>
+          <button className="btn sm" onClick={() => exportKml(shown, track)} title="Sækja fyrir Google My Maps"><I.dl />Google My Maps</button>
+          <button className="icon-btn" onClick={() => setHelp(!help)} title="Hvernig set ég þetta í Google Maps?">?</button>
+        </div>
+      </div>
+      {help && <div className="map-help">
+        <b>Í Google Maps:</b> Smelltu á „Google My Maps“ hér til að sækja skrá. Farðu svo á <a href="https://www.google.com/maps/d/" target="_blank" rel="noopener">google.com/maps/d</a>, veldu <b>Create a new map → Import</b> og dragðu skrána inn. Þá sérðu skólana í Google Maps appinu undir <i>Saved → Maps</i>. Skráin tekur með þær síur sem eru virkar núna.
+      </div>}
+      <div className="map-wrap">
+        <div ref={el} className="map" />
+        <div className="map-legend">
+          {mode === 'tier'
+            ? ['A', 'B', 'C', 'D2', 'NAIA'].map((t) => <span key={t}><i style={{ background: TIER_COLOR[t] }} />{t}</span>)
+            : <>{STATUSES.map((st) => <span key={st.id}><i style={{ background: st.c }} />{st.label}</span>)}<span><i style={{ background: '#C9C3B8' }} />Óflokkað</span></>}
+          <span><i className="ring" />Íslendingur</span>
+          <span><i className="big" />Stuttlisti</span>
+        </div>
+        {!window.L && <div className="map-err">Kortið náði ekki að hlaðast. Prófaðu að endurhlaða síðuna.</div>}
+      </div>
+      {missing > 0 && <div className="muted mt8" style={{ fontSize: 12 }}>{missing} {plural(missing, 'skóli vantar', 'skóla vantar')} hnit og {plural(missing, 'sést', 'sjást')} ekki á kortinu.</div>}
     </div>
   );
 }
