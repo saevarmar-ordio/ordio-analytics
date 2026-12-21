@@ -93,7 +93,16 @@ function useRoute() {
 const go = (h) => { location.hash = h; };
 
 /* ── Tákn ─────────────────────────────────────────────── */
-const I = {
+const STATE_EN = { 'Flórída': 'Florida', 'Georgía': 'Georgia', 'Havaí': 'Hawaii', 'Kalifornía': 'California', 'Norður-Karólína': 'North Carolina', 'Nýja-Mexíkó': 'New Mexico', 'Pennsylvanía': 'Pennsylvania', 'Suður-Dakóta': 'South Dakota', 'Suður-Karólína': 'South Carolina', 'Vestur-Virginía': 'West Virginia', 'Virginía': 'Virginia' };
+const MAPS_NAME = { 'California': 'UC Berkeley', 'Southern California': 'University of Southern California', 'Ga. Southern': 'Georgia Southern University', 'Science & Arts of Oklahoma (Drovers)': 'University of Science and Arts of Oklahoma' };
+function mapsUrl(s) {
+  let n = MAPS_NAME[s.name];
+  if (!n) n = s.name.replace(/\s*\(.*?\)\s*/g, ' ').replace(/\bSt\.$/, 'State').replace(/\bSt\. /, 'State ').trim();
+  if (!MAPS_NAME[s.name] && !/universit|college/i.test(n)) n += ' university';
+  const st = STATE_EN[s.state] || s.state || '';
+  return 'https://www.google.com/maps/search/?api=1&query=' + encodeURIComponent(n + (st ? ', ' + st : '') + ', USA');
+}const I = {
+  pin: () => <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2"><path d="M12 21s-7-6.2-7-11.5a7 7 0 0114 0C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>,
   star: (p) => <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" {...p}><path d="M12 2.8l2.8 5.9 6.4.8-4.7 4.4 1.2 6.4L12 17.2l-5.7 3.1 1.2-6.4L2.8 9.5l6.4-.8z"/></svg>,
   heart: (p) => <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" {...p}><path d="M12 21s-7.5-4.6-9.6-9.2C.9 8.3 3 4.5 6.7 4.5c2.1 0 3.6 1.2 5.3 3 1.7-1.8 3.2-3 5.3-3 3.7 0 5.8 3.8 4.3 7.3C19.5 16.4 12 21 12 21z"/></svg>,
   search: () => <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>,
@@ -570,7 +579,7 @@ function Schools({ ctx }) {
                   <td><div className="flex"><Tier t={s.tier} /><span className="t-rank">{s.rank}</span></div></td>
                   <td>
                     <div className="t-name">{s.name}<IslBadge s={s} /></div>
-                    <div className="t-sub">{s.state} · {s.conf}{tr.next?.text ? <> · <span style={{ color: 'var(--ink-soft)' }}>{tr.next.text}</span></> : null}</div>
+                    <div className="t-sub"><a className="maplink" href={mapsUrl(s)} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} title="Sjá á Google Maps"><I.pin />{s.state}</a> · {s.conf}{tr.next?.text ? <> · <span style={{ color: 'var(--ink-soft)' }}>{tr.next.text}</span></> : null}</div>
                   </td>
                   <td className="hide-md"><div className="flex" style={{ gap: 6, fontSize: 13 }}>{s.warm && <I.sun />}<span>{s.region}</span></div></td>
                   <td className="hide-md mono" style={{ fontSize: 12, color: 'var(--muted)' }}>{s.intlCount != null ? s.intlCount : '–'}</td>
@@ -665,6 +674,7 @@ function SchoolDrawer({ ctx, school: s, onClose }) {
           <div className="d-meta"><span>{s.state}</span><span>{s.conf}</span>{s.warm && <span className="flex" style={{ gap: 4 }}><I.sun />Sól og hlýtt</span>}{tr.updated && <span>Breytt {ago(tr.updated)} af {tr.by}</span>}</div>
           <div className="d-links">
             {s.url && <a className="btn sm" href={s.url} target="_blank" rel="noopener">Heimasíða <I.ext /></a>}
+            <a className="btn sm" href={mapsUrl(s)} target="_blank" rel="noopener"><I.pin />Kort</a>
             {s.coach?.page && <a className="btn sm" href={s.coach.page} target="_blank" rel="noopener">Lið og þjálfarar <I.ext /></a>}
             {s.coach?.form && <a className="btn sm" href={s.coach.form} target="_blank" rel="noopener">Recruiting-eyðublað <I.ext /></a>}
             <button className="btn sm accent" onClick={() => setMail(true)}><I.mail />Skrifa póst</button>

@@ -110,6 +110,10 @@ input,select,textarea{font:inherit;color:inherit}
 .tier-NAIA{background:#fff;color:var(--muted);box-shadow:inset 0 0 0 1px var(--line);font-size:9.5px}
 .isl{display:inline-flex;align-items:center;gap:3px;margin-left:8px;padding:1px 6px;border-radius:5px;background:#02529C;color:#fff;font-family:var(--mono);font-size:10px;font-weight:600;letter-spacing:.04em;vertical-align:2px;box-shadow:inset 0 -2px 0 #DC1E35}
 .isl b{font-weight:600;opacity:.75}
+.maplink{display:inline-flex;align-items:center;gap:3px;color:inherit;text-decoration:none;border-bottom:1px dotted transparent}
+.maplink svg{opacity:.55}
+.maplink:hover{color:var(--orange);border-bottom-color:currentColor}
+.maplink:hover svg{opacity:1}
 .isl.past{background:#fff;color:#02529C;box-shadow:inset 0 0 0 1px #02529C}
 .isl-fact .v{display:flex;flex-wrap:wrap;gap:6px}
 .isl-p{display:inline-flex;align-items:center;gap:6px;padding:3px 9px;border-radius:999px;background:var(--wash);box-shadow:inset 0 0 0 1px var(--line);font-size:13px}
