@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="is">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="robots" content="noindex, nofollow">
+<title>Innskráning · USA</title>
+<link rel="icon" href="/usa/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,400..600&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/usa/usa.css">
+<style>
+  body{min-height:100vh;display:grid;place-items:center;padding:24px;background:
+    radial-gradient(1200px 500px at 85% -10%, #FFE8D6 0%, transparent 60%), var(--paper)}
+  .box{width:min(380px,100%)}
+  .logo{height:26px;display:block;margin-bottom:44px}
+  form{margin-top:28px;display:flex;flex-direction:column;gap:10px}
+  .input{height:46px;font-size:15px}
+  .btn{height:46px;font-size:14px}
+  .msg{min-height:20px;font-size:13px;color:var(--red)}
+  .foot{margin-top:40px;font-size:12px;color:var(--faint);font-family:var(--mono);letter-spacing:.06em;text-transform:uppercase}
+</style>
+</head>
+<body>
+<div class="box">
+  <img class="logo" src="/assets/ordio-logo.png" alt="Ordio">
+  <div class="eyebrow">Lokað svæði</div>
+  <h1 class="h1 mt8">Leiðin <em>vestur</em></h1>
+  <p class="lede">Skólar, samskipti og næstu skref. Bara fyrir fjölskylduna.</p>
+  <form id="f">
+    <input class="input" id="pw" type="password" placeholder="Lykilorð" autocomplete="current-password" autofocus required>
+    <button class="btn primary" id="go" type="submit">Opna</button>
+    <div class="msg" id="msg"></div>
+  </form>
+  <div class="foot">ordio.is/usa</div>
+</div>
+<script>
+document.getElementById('f').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('go'), msg = document.getElementById('msg');
+  btn.disabled = true; btn.textContent = 'Augnablik…'; msg.textContent = '';
+  try {
+    const r = await fetch('/api/usa/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ password: document.getElementById('pw').value }) });
+    const d = await r.json().catch(() => ({}));
+    if (r.ok) { location.href = '/usa/'; return; }
+    msg.textContent = d.error || 'Eitthvað fór úrskeiðis';
+  } catch (err) { msg.textContent = 'Næ ekki sambandi'; }
+  btn.disabled = false; btn.textContent = 'Opna';
+});
+</script>
+</body>
+</html>
