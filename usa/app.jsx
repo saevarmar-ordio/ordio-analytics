@@ -33,7 +33,7 @@ const MILESTONES = [
   { date: '2028-08-01', label: 'undirbúningstímabilið' },
 ];
 const MONTHS = ['jan', 'feb', 'mar', 'apr', 'maí', 'jún', 'júl', 'ágú', 'sep', 'okt', 'nóv', 'des'];
-const TIER_INFO = { A: 'Stóru deildirnar', B: 'Raunhæf markmið', C: 'Öruggari kostir', D2: 'Varaplan D2' };
+const TIER_INFO = { A: 'Stóru deildirnar', B: 'Raunhæf markmið', C: 'Öruggari kostir', D2: 'Varaplan D2', NAIA: 'NAIA (bætt við vegna Íslendinga)' };
 
 /* ── Hjálparföll ──────────────────────────────────────── */
 const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
@@ -451,9 +451,16 @@ const SORTS = {
   rating: { label: 'Einkunn', fn: (a, b, tr) => (tr(b.id).rating || 0) - (tr(a.id).rating || 0) || tierRank(a) - tierRank(b) },
   status: { label: 'Staða', fn: (a, b, tr) => STATUS_ORDER.indexOf(tr(b.id).status || 'none') - STATUS_ORDER.indexOf(tr(a.id).status || 'none') || tierRank(a) - tierRank(b) },
   updated: { label: 'Síðast breytt', fn: (a, b, tr) => (tr(b.id).updated || 0) - (tr(a.id).updated || 0) },
+  isl: { label: 'Íslendingar fyrst', fn: (a, b) => (b.isl ? (islNow(b) ? 2 : 1) : 0) - (a.isl ? (islNow(a) ? 2 : 1) : 0) || tierRank(a) - tierRank(b) },
   intl: { label: 'Erlendir leikmenn', fn: (a, b) => (b.intlCount ?? -1) - (a.intlCount ?? -1) },
 };
-function tierRank(s) { return (s.tier === 'D2' ? 1000 : 0) + (s.rank || 999); }
+function tierRank(s) { return ({ D2: 1000, NAIA: 2000 }[s.tier] || 0) + (s.rank || 999); }
+const islNow = (s) => (s.isl || []).some((p) => p.when !== 'adur');
+const islText = (s) => (s.isl || []).map((p) => p.name + (p.when === 'nu' ? ' (núna)' : p.when === 'adur' ? ' (áður)' : '')).join(', ');
+function IslBadge({ s }) {
+  if (!s.isl) return null;
+  return <span className={'isl' + (islNow(s) ? '' : ' past')} title={'Íslendingar: ' + islText(s)}>IS{s.isl.length > 1 ? <b>{s.isl.length}</b> : null}</span>;
+}
 
 function Schools({ ctx }) {
   const { bundle, track, updateSchool, route } = ctx;
@@ -465,6 +472,7 @@ function Schools({ ctx }) {
   const [warm, setWarm] = useState(false);
   const [favOnly, setFavOnly] = useState(q0.get('fav') === '1');
   const [hasEmail, setHasEmail] = useState(false);
+  const [islOnly, setIslOnly] = useState(q0.get('isl') === '1');
   const [hideOut, setHideOut] = useState(true);
   const [sort, setSort] = useState('rank');
   const searchRef = useRef();
@@ -489,16 +497,17 @@ function Schools({ ctx }) {
       if (warm && !s.warm) return false;
       if (favOnly && !tr.fav) return false;
       if (hasEmail && !(tr.coach?.email || s.coach?.email)) return false;
+      if (islOnly && !s.isl) return false;
       if (nq) {
-        const hay = norm([s.name, s.state, s.conf, s.business, s.coach?.name, tr.coach?.name, s.note].join(' '));
+        const hay = norm([s.name, s.state, s.conf, s.business, s.coach?.name, tr.coach?.name, s.note, islText(s)].join(' '));
         if (!hay.includes(nq)) return false;
       }
       return true;
     }).sort((a, b) => SORTS[sort].fn(a, b, track));
-  }, [bundle, q, tiers, statuses, regions, warm, favOnly, hasEmail, hideOut, sort, ctx.state.schools]);
+  }, [bundle, q, tiers, statuses, regions, warm, favOnly, hasEmail, islOnly, hideOut, sort, ctx.state.schools]);
 
-  const anyFilter = q || tiers.length || statuses.length || regions.length || warm || favOnly || hasEmail;
-  const reset = () => { setQ(''); setTiers([]); setStatuses([]); setRegions([]); setWarm(false); setFavOnly(false); setHasEmail(false); };
+  const anyFilter = q || tiers.length || statuses.length || regions.length || warm || favOnly || hasEmail || islOnly;
+  const reset = () => { setQ(''); setTiers([]); setStatuses([]); setRegions([]); setWarm(false); setFavOnly(false); setHasEmail(false); setIslOnly(false); };
 
   return (
     <div className="schools">
@@ -506,7 +515,7 @@ function Schools({ ctx }) {
         <div className="search"><I.search /><input ref={searchRef} placeholder="Leita… (ýttu á /)" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <div className="f-group">
           <span className="eyebrow">Flokkur</span>
-          <div className="f-chips">{['A', 'B', 'C', 'D2'].map((t) => <button key={t} className={'chip' + (tiers.includes(t) ? ' on' : '')} onClick={() => toggle(tiers, setTiers, t)} title={TIER_INFO[t]}>{t} <span className="muted" style={{ fontWeight: 400, color: 'inherit', opacity: .6 }}>{bundle.schools.filter((s) => s.tier === t).length}</span></button>)}</div>
+          <div className="f-chips">{['A', 'B', 'C', 'D2', 'NAIA'].map((t) => <button key={t} className={'chip' + (tiers.includes(t) ? ' on' : '')} onClick={() => toggle(tiers, setTiers, t)} title={TIER_INFO[t]}>{t} <span className="muted" style={{ fontWeight: 400, color: 'inherit', opacity: .6 }}>{bundle.schools.filter((s) => s.tier === t).length}</span></button>)}</div>
         </div>
         <div className="f-group">
           <span className="eyebrow">Staða</span>
@@ -522,6 +531,7 @@ function Schools({ ctx }) {
         <div className="f-group" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <span className="eyebrow" style={{ marginBottom: 0 }}>Annað</span>
           <label className="toggle"><input type="checkbox" checked={favOnly} onChange={(e) => setFavOnly(e.target.checked)} />Bara stuttlistinn</label>
+          <label className="toggle"><input type="checkbox" checked={islOnly} onChange={(e) => setIslOnly(e.target.checked)} />Íslendingur í liðinu <span className="muted">{bundle.schools.filter((s) => s.isl).length}</span></label>
           <label className="toggle"><input type="checkbox" checked={warm} onChange={(e) => setWarm(e.target.checked)} />Sól og hlýtt</label>
           <label className="toggle"><input type="checkbox" checked={hasEmail} onChange={(e) => setHasEmail(e.target.checked)} />Netfang þjálfara þekkt</label>
           <label className="toggle"><input type="checkbox" checked={hideOut} onChange={(e) => setHideOut(e.target.checked)} />Fela skóla sem eru „Út“</label>
@@ -559,7 +569,7 @@ function Schools({ ctx }) {
                   <td style={{ paddingRight: 0 }}><Fav on={tr.fav} onClick={() => updateSchool(s.id, { fav: !tr.fav }, tr.fav ? 'tekinn af stuttlista' : 'settur á stuttlista')} /></td>
                   <td><div className="flex"><Tier t={s.tier} /><span className="t-rank">{s.rank}</span></div></td>
                   <td>
-                    <div className="t-name">{s.name}</div>
+                    <div className="t-name">{s.name}<IslBadge s={s} /></div>
                     <div className="t-sub">{s.state} · {s.conf}{tr.next?.text ? <> · <span style={{ color: 'var(--ink-soft)' }}>{tr.next.text}</span></> : null}</div>
                   </td>
                   <td className="hide-md"><div className="flex" style={{ gap: 6, fontSize: 13 }}>{s.warm && <I.sun />}<span>{s.region}</span></div></td>
@@ -578,10 +588,10 @@ function Schools({ ctx }) {
 }
 
 function exportCsv(bundle, track) {
-  const head = ['Flokkur', 'Sæti', 'Skóli', 'Ríki', 'Deild', 'Svæði', 'Staða', 'Einkunn', 'Stuttlisti', 'Þjálfari', 'Netfang', 'Næsta skref', 'Dags.', 'Samskipti', 'Athugasemdir'];
+  const head = ['Flokkur', 'Sæti', 'Skóli', 'Ríki', 'Deild', 'Svæði', 'Staða', 'Einkunn', 'Stuttlisti', 'Íslendingar', 'Þjálfari', 'Netfang', 'Næsta skref', 'Dags.', 'Samskipti', 'Athugasemdir'];
   const rows = bundle.schools.map((s) => {
     const t = track(s.id);
-    return [s.tier, s.rank, s.name, s.state, s.conf, s.region, t.status ? STATUS[t.status]?.label : '', t.rating || '', t.fav ? 'já' : '',
+    return [s.tier, s.rank, s.name, s.state, s.conf, s.region, t.status ? STATUS[t.status]?.label : '', t.rating || '', t.fav ? 'já' : '', islText(s),
       t.coach?.name || s.coach?.name || '', t.coach?.email || s.coach?.email || '', t.next?.text || '', t.next?.date || '',
       (t.contacts || []).map((c) => `${c.date} ${CT[c.type]?.label}: ${c.text}`).join(' | '),
       (t.notes || []).map((n) => n.text).join(' | ')];
@@ -645,7 +655,7 @@ function SchoolDrawer({ ctx, school: s, onClose }) {
       <aside className="drawer" role="dialog" aria-label={s.name}>
         <div className="d-head">
           <div className="d-top">
-            <div className="flex"><Tier t={s.tier} /><span className="eyebrow">{TIER_INFO[s.tier]} · {s.tier === 'D2' ? 'D2-sæti' : 'RPI'} {s.rank}</span></div>
+            <div className="flex"><Tier t={s.tier} /><span className="eyebrow">{TIER_INFO[s.tier]}{s.rank ? <> · {s.tier === 'D2' ? 'D2-sæti' : 'RPI'} {s.rank}</> : null}</span></div>
             <div className="flex">
               <Fav on={tr.fav} onClick={() => updateSchool(s.id, { fav: !tr.fav }, tr.fav ? 'tekinn af stuttlista' : 'settur á stuttlista')} />
               <button className="icon-btn" onClick={onClose} title="Loka (Esc)"><I.x /></button>
@@ -688,6 +698,7 @@ function SchoolDrawer({ ctx, school: s, onClose }) {
               <div className="fact wide"><div className="k">Loftslag og fjarlægð</div><div className="v">{s.climate || '–'}</div></div>
               <div className="fact"><div className="k">Viðskiptadeild</div><div className="v">{s.business || '–'}</div></div>
               <div className="fact"><div className="k">Erlendir leikmenn 2026</div><div className="v">{s.intl || '–'}</div></div>
+              {s.isl && <div className="fact wide isl-fact"><div className="k">Íslendingar</div><div className="v">{s.isl.map((p, i) => <span key={i} className="isl-p">{p.name}{p.when && <em>{p.when === 'nu' ? 'núna' : 'áður'}</em>}</span>)}</div></div>}
               {s.note && <div className="fact wide"><div className="k">Athugasemd</div><div className="v">{s.note}</div></div>}
             </div>
           </div>
