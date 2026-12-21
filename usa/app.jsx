@@ -462,7 +462,7 @@ const SORTS = {
   status: { label: 'Staða', fn: (a, b, tr) => STATUS_ORDER.indexOf(tr(b.id).status || 'none') - STATUS_ORDER.indexOf(tr(a.id).status || 'none') || tierRank(a) - tierRank(b) },
   updated: { label: 'Síðast breytt', fn: (a, b, tr) => (tr(b.id).updated || 0) - (tr(a.id).updated || 0) },
   isl: { label: 'Íslendingar fyrst', fn: (a, b) => (b.isl ? (islNow(b) ? 2 : 1) : 0) - (a.isl ? (islNow(a) ? 2 : 1) : 0) || tierRank(a) - tierRank(b) },
-  intl: { label: 'Erlendir leikmenn', fn: (a, b) => (b.intlCount ?? -1) - (a.intlCount ?? -1) },
+  intl: { label: 'Hlutfall erlendra', fn: (a, b) => (capInfo(b).pct ?? -1) - (capInfo(a).pct ?? -1) },
 };
 function tierRank(s) { return ({ D2: 1000, NAIA: 2000 }[s.tier] || 0) + (s.rank || 999); }
 const islNow = (s) => (s.isl || []).some((p) => p.when !== 'adur');
@@ -483,6 +483,7 @@ function Schools({ ctx }) {
   const [favOnly, setFavOnly] = useState(q0.get('fav') === '1');
   const [hasEmail, setHasEmail] = useState(false);
   const [islOnly, setIslOnly] = useState(q0.get('isl') === '1');
+  const [caps, setCaps] = useState([]);
   const [hideOut, setHideOut] = useState(true);
   const [sort, setSort] = useState('rank');
   const searchRef = useRef();
@@ -508,16 +509,17 @@ function Schools({ ctx }) {
       if (favOnly && !tr.fav) return false;
       if (hasEmail && !(tr.coach?.email || s.coach?.email)) return false;
       if (islOnly && !s.isl) return false;
+      if (caps.length && !caps.includes(capInfo(s).lvl)) return false;
       if (nq) {
         const hay = norm([s.name, s.state, s.conf, s.business, s.coach?.name, tr.coach?.name, s.note, islText(s)].join(' '));
         if (!hay.includes(nq)) return false;
       }
       return true;
     }).sort((a, b) => SORTS[sort].fn(a, b, track));
-  }, [bundle, q, tiers, statuses, regions, warm, favOnly, hasEmail, islOnly, hideOut, sort, ctx.state.schools]);
+  }, [bundle, q, tiers, statuses, regions, warm, favOnly, hasEmail, islOnly, caps, hideOut, sort, ctx.state.schools]);
 
-  const anyFilter = q || tiers.length || statuses.length || regions.length || warm || favOnly || hasEmail || islOnly;
-  const reset = () => { setQ(''); setTiers([]); setStatuses([]); setRegions([]); setWarm(false); setFavOnly(false); setHasEmail(false); setIslOnly(false); };
+  const anyFilter = q || tiers.length || statuses.length || regions.length || warm || favOnly || hasEmail || islOnly || caps.length;
+  const reset = () => { setQ(''); setTiers([]); setStatuses([]); setRegions([]); setWarm(false); setFavOnly(false); setHasEmail(false); setIslOnly(false); setCaps([]); };
 
   return (
     <div className="schools">
@@ -537,6 +539,10 @@ function Schools({ ctx }) {
         <div className="f-group">
           <span className="eyebrow">Svæði</span>
           <div className="f-chips">{regionList.map((r) => <button key={r} className={'chip' + (regions.includes(r) ? ' on' : '')} onClick={() => toggle(regions, setRegions, r)}>{r}</button>)}</div>
+        </div>
+        <div className="f-group">
+          <span className="eyebrow">Erlendir 2026 · <a href="#/leidarvisir/thak" style={{ color: 'inherit' }}>þak 2029</a></span>
+          <div className="f-chips">{Object.entries(CAP_LVL).map(([k, v]) => <button key={k} className={'chip' + (caps.includes(k) ? ' on' : '')} onClick={() => toggle(caps, setCaps, k)}><span className="dot" style={{ '--c': v.c }} />{v.label} <span className="muted" style={{ fontWeight: 400, color: 'inherit', opacity: .6 }}>{bundle.schools.filter((s) => capInfo(s).lvl === k).length}</span></button>)}</div>
         </div>
         <div className="f-group" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <span className="eyebrow" style={{ marginBottom: 0 }}>Annað</span>
@@ -566,7 +572,7 @@ function Schools({ ctx }) {
               <th style={{ width: 70 }} className={sort === 'rank' ? 'sorted' : ''} onClick={() => setSort('rank')}>Sæti</th>
               <th className={sort === 'name' ? 'sorted' : ''} onClick={() => setSort('name')}>Skóli</th>
               <th className="hide-md">Loftslag</th>
-              <th className={'hide-md' + (sort === 'intl' ? ' sorted' : '')} onClick={() => setSort('intl')}>Erlendir</th>
+              <th className={'hide-sm' + (sort === 'intl' ? ' sorted' : '')} onClick={() => setSort('intl')}>Erlendir</th>
               <th className={sort === 'status' ? 'sorted' : ''} onClick={() => setSort('status')}>Staða</th>
               <th className={'hide-sm' + (sort === 'rating' ? ' sorted' : '')} onClick={() => setSort('rating')}>Einkunn</th>
             </tr>
@@ -583,7 +589,7 @@ function Schools({ ctx }) {
                     <div className="t-sub"><a className="maplink" href={mapsUrl(s)} target="_blank" rel="noopener" onClick={(e) => e.stopPropagation()} title="Sjá á Google Maps"><I.pin />{s.state}</a> · {s.conf}{tr.next?.text ? <> · <span style={{ color: 'var(--ink-soft)' }}>{tr.next.text}</span></> : null}</div>
                   </td>
                   <td className="hide-md"><div className="flex" style={{ gap: 6, fontSize: 13 }}>{s.warm && <I.sun />}<span>{s.region}</span></div></td>
-                  <td className="hide-md mono" style={{ fontSize: 12, color: 'var(--muted)' }}>{s.intlCount != null ? s.intlCount : '–'}</td>
+                  <td className="hide-sm"><CapTag s={s} /></td>
                   <td><StatusPill s={tr.status} /></td>
                   <td className="hide-sm"><Stars sm value={tr.rating || 0} onChange={(n) => updateSchool(s.id, { rating: n }, n ? `einkunn ${n}/5` : 'einkunn fjarlægð')} /></td>
                 </tr>
@@ -598,10 +604,10 @@ function Schools({ ctx }) {
 }
 
 function exportCsv(bundle, track) {
-  const head = ['Flokkur', 'Sæti', 'Skóli', 'Ríki', 'Deild', 'Svæði', 'Staða', 'Einkunn', 'Stuttlisti', 'Íslendingar', 'Þjálfari', 'Netfang', 'Næsta skref', 'Dags.', 'Samskipti', 'Athugasemdir'];
+  const head = ['Flokkur', 'Sæti', 'Skóli', 'Ríki', 'Deild', 'Svæði', 'Staða', 'Einkunn', 'Stuttlisti', 'Íslendingar', 'Erlendir %', 'Þak 2029', 'Þjálfari', 'Netfang', 'Næsta skref', 'Dags.', 'Samskipti', 'Athugasemdir'];
   const rows = bundle.schools.map((s) => {
     const t = track(s.id);
-    return [s.tier, s.rank, s.name, s.state, s.conf, s.region, t.status ? STATUS[t.status]?.label : '', t.rating || '', t.fav ? 'já' : '', islText(s),
+    return [s.tier, s.rank, s.name, s.state, s.conf, s.region, t.status ? STATUS[t.status]?.label : '', t.rating || '', t.fav ? 'já' : '', islText(s), pctTxt(capInfo(s)), CAP_LVL[capInfo(s).lvl].short,
       t.coach?.name || s.coach?.name || '', t.coach?.email || s.coach?.email || '', t.next?.text || '', t.next?.date || '',
       (t.contacts || []).map((c) => `${c.date} ${CT[c.type]?.label}: ${c.text}`).join(' | '),
       (t.notes || []).map((n) => n.text).join(' | ')];
@@ -708,7 +714,7 @@ function SchoolDrawer({ ctx, school: s, onClose }) {
             <div className="facts">
               <div className="fact wide"><div className="k">Loftslag og fjarlægð</div><div className="v">{s.climate || '–'}</div></div>
               <div className="fact"><div className="k">Viðskiptadeild</div><div className="v">{s.business || '–'}</div></div>
-              <div className="fact"><div className="k">Erlendir leikmenn 2026</div><div className="v">{s.intl || '–'}</div></div>
+              <div className="fact"><div className="k">Erlendir leikmenn 2026</div><div className="v">{s.intl || '–'}{capInfo(s).lvl !== 'unknown' && <div className="mt8"><CapTag s={s} full /> <a href="#/leidarvisir/thak" style={{ fontSize: 12 }}>Um þakið 2029</a></div>}</div></div>
               {s.isl && <div className="fact wide isl-fact"><div className="k">Íslendingar</div><div className="v">{s.isl.map((p, i) => <span key={i} className="isl-p">{p.name}{p.when && <em>{p.when === 'nu' ? 'núna' : 'áður'}</em>}</span>)}</div></div>}
               {s.note && <div className="fact wide"><div className="k">Athugasemd</div><div className="v">{s.note}</div></div>}
             </div>
@@ -974,6 +980,27 @@ function Todos({ ctx }) {
   );
 }
 
+/* Þak á erlenda leikmenn (Protect College Sports Act, gildir 1. júlí 2029) */
+const CAP = 0.2;
+const CAP_LVL = {
+  over: { label: 'Yfir 20%', short: 'Yfir þaki', c: '#C2410C' },
+  near: { label: '15–20%', short: 'Nálægt þaki', c: '#B7791F' },
+  under: { label: 'Undir 15%', short: 'Undir þaki', c: '#15803D' },
+  unknown: { label: 'Óþekkt', short: 'Óþekkt', c: '#9CA3AF' },
+};
+function capInfo(s) {
+  const m = /^~?(\d+)(?:–(\d+))? af ~?(\d+)/.exec(s.intl || '');
+  if (!m) return { lvl: 'unknown' };
+  const n = +(m[2] || m[1]), total = +m[3];
+  const pct = total ? n / total : 0;
+  return { n, total, pct, max: Math.floor(total * CAP), lvl: pct > CAP ? 'over' : pct >= 0.15 ? 'near' : 'under', approx: /^~|–|~\d/.test(s.intl) };
+}
+const pctTxt = (ci) => ci.lvl === 'unknown' ? '–' : Math.round(ci.pct * 100) + '%';
+function CapTag({ s, full }) {
+  const ci = capInfo(s);
+  if (ci.lvl === 'unknown') return <span className="mono" style={{ fontSize: 12, color: 'var(--faint)' }}>–</span>;
+  return <span className={'cap cap-' + ci.lvl} title={`${ci.n} af ${ci.total} erlendir (${pctTxt(ci)}). Þakið 2029 leyfir ${ci.max} í ${ci.total} manna hópi.`}>{ci.n}<span className="cap-sep">/</span>{ci.total}<b>{pctTxt(ci)}</b>{full ? <em>{CAP_LVL[ci.lvl].short}</em> : null}</span>;
+}
 /* ── Kort ─────────────────────────────────────────────── */
 const TIER_COLOR = { A: '#111827', B: '#E8590C', C: '#5B7083', D2: '#9AA5B1', NAIA: '#B8B0A2' };
 const xmlEsc = (v) => String(v ?? '').replace(/[<>&"]/g, (ch) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', '"': '&quot;' }[ch]));
@@ -1102,7 +1129,7 @@ function GuideItem({ it, ctx }) {
 }
 
 const GUIDE_SECTIONS = [
-  ['timalina', 'Tímalína'], ['postar', 'Tölvupóstar'], ['myndband', 'Myndband'], ['reglur', 'Reglur NCAA'], ['styrkir', 'Styrkir'], ['simtal', 'Fyrir símtalið'], ['stillingar', 'Útfylling'], ['heimildir', 'Heimildir'],
+  ['timalina', 'Tímalína'], ['postar', 'Tölvupóstar'], ['myndband', 'Myndband'], ['reglur', 'Reglur NCAA'], ['thak', '20% þakið'], ['styrkir', 'Styrkir'], ['simtal', 'Fyrir símtalið'], ['stillingar', 'Útfylling'], ['heimildir', 'Heimildir'],
 ];
 
 function Guide({ ctx }) {
@@ -1164,7 +1191,40 @@ function Guide({ ctx }) {
             <div className="prose mt24"><div className="h2">Flokkarnir</div><ul>{Object.entries(g.tiers).map(([k, v]) => <li key={k}><b style={{ color: 'var(--ink)' }}>{k}:</b> {v}</li>)}</ul></div>
           </>
         )}
-        {sec === 'styrkir' && (
+        {sec === 'thak' && (
+          <div className="prose">
+            <div className="eyebrow">Ný lög · des. 2026</div>
+            <h1 className="h1 mt8" style={{ fontSize: 38 }}>20% þak á <em>erlenda leikmenn</em></h1>
+            <div className="callout warn mt16"><b>Staðan 21. des. 2026:</b> Þingið hefur samþykkt lögin (Protect College Sports Act; öldungadeildin 71–27 þann 20. des.) en forsetinn á eftir að undirrita. Búist er við að hann geri það.</div>
+            <div className="h2 mt24">Hvað segja lögin?</div>
+            <ul>
+              <li><b style={{ color: 'var(--ink)' }}>Hámark 20% erlendra leikmanna</b> í hverju háskólaliði. Í 28 manna hópi eru það 5 leikmenn.</li>
+              <li><b style={{ color: 'var(--ink)' }}>Gildir frá 1. júlí 2029.</b></li>
+              <li><b style={{ color: 'var(--ink)' }}>Allir sem eru hvorki bandarískir ríkisborgarar né með græna kortið teljast erlendir.</b> Kara telst með, og Kanadamenn líka.</li>
+              <li>Lögin banna engum að skrá sig í skóla og breyta ekki F-1 námsmannaáritun. Þau takmarka bara hversu marga erlenda leikmenn lið má hafa.</li>
+              <li>Ekkert hefur fundist um að leikmenn sem eru þegar í liðum verði undanþegnir.</li>
+              <li>Ekki kemur fram hvort lögin ná bara til NCAA eða líka til NAIA.</li>
+            </ul>
+            <div className="h2 mt24">Hvað þýðir þetta fyrir Köru?</div>
+            <ul>
+              <li>Kara byrjar haustið 2028, svo þakið tekur gildi á <b style={{ color: 'var(--ink)' }}>öðru ári hennar</b>.</li>
+              <li>Lið sem eru langt yfir 20% í dag (t.d. FIU, Memphis, South Alabama, Georgia St., Quinnipiac, Niagara) þurfa að fækka erlendum leikmönnum fyrir 2029. Þar er meiri hætta á að erlendur leikmaður missi sæti eða styrk.</li>
+              <li>Lið undir 15% eiga meira svigrúm. Lið með 0 erlenda eru hins vegar oft þjálfarar sem sækja lítið út fyrir landið.</li>
+              <li>Í skólalistanum sýnir dálkurinn <b style={{ color: 'var(--ink)' }}>Erlendir</b> hlutfallið í hverju liði 2026 í lit, og hægt er að sía eftir því.</li>
+            </ul>
+            <div className="h2 mt24">Hvað á að spyrja þjálfarann?</div>
+            <ul>
+              <li>Hvernig ætlið þið að bregðast við 20% þakinu sem tekur gildi 2029?</li>
+              <li>Hversu marga erlenda leikmenn verðið þið með haustið 2029, og hvar væri ég í þeirri röð?</li>
+              <li>Ef liðið þarf að fækka erlendum leikmönnum, heldur styrkurinn minn þá samt?</li>
+            </ul>
+            <div className="h2 mt24">Heimildir</div>
+            <ul>
+              <li><a href="https://immigration-analytics.com/2026/12/20/international-athlete-cap-clears-congress/" target="_blank" rel="noopener">Immigration Analytics: International athlete cap clears Congress (20. des. 2026)</a></li>
+              <li><a href="https://blog.streamlineathletes.com/international-athlete-roster-cap/" target="_blank" rel="noopener">Streamline Athletes: International athlete roster cap</a></li>
+            </ul>
+          </div>
+        )}        {sec === 'styrkir' && (
           <div className="prose">
             <div className="eyebrow">Styrkir</div>
             <h1 className="h1 mt8" style={{ fontSize: 38 }}>Hvernig styrkirnir <em>virka</em></h1>
